@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { validPhone } from "./form.ts";
-import { attendanceDecision, interestIds, loginError, qualificationIssues, signupDecision } from "./rules.ts";
+import { ownPasswordIssue } from "./password-word.ts";
+import { attendanceDecision, intakeIssue, interestIds, loginError, portalUnlocked, qualificationIssues, signupDecision } from "./rules.ts";
 import { requireSessionSecret } from "./session-secret.ts";
 
 const childcare = { id: 2, name: "Childcare", requires_background: 1 };
@@ -130,6 +131,41 @@ test("someone who already attended cannot sign up again", () => {
     capacity: 2,
   });
   assert.equal(again.error, "already");
+});
+
+test("an imported person's apply answers need a way to help and availability", () => {
+  const ready = {
+    volunteerAs: "individual",
+    cadence: "ongoing",
+    availability: "Saturday mornings",
+    interests: [1],
+    otherHelp: "",
+    why: "",
+    experience: "",
+  };
+  assert.equal(intakeIssue(ready), null);
+  assert.equal(intakeIssue({ ...ready, interests: [], otherHelp: "Sorting donations" }), null);
+  assert.equal(intakeIssue({ ...ready, interests: [], otherHelp: "" }), "interest");
+  assert.equal(intakeIssue({ ...ready, availability: "  " }), "availability");
+  assert.equal(intakeIssue({ ...ready, volunteerAs: "school" }), "who");
+  assert.equal(intakeIssue({ ...ready, why: "x".repeat(2001) }), "long");
+});
+
+test("a replacement password needs 8 characters and a matching confirmation", () => {
+  assert.equal(ownPasswordIssue("short", "short"), "short");
+  assert.equal(ownPasswordIssue("chosen-one", "chosen-two"), "match");
+  assert.equal(ownPasswordIssue("chosen-one", "chosen-one"), null);
+  assert.equal(ownPasswordIssue("brightpaths1", "brightpaths1"), null);
+});
+
+test("events and announcements stay closed until a volunteer or intern is approved", () => {
+  assert.equal(portalUnlocked({ role: "volunteer", account_status: "active" }), true);
+  assert.equal(portalUnlocked({ role: "intern", account_status: "active" }), true);
+  assert.equal(portalUnlocked({ role: "volunteer", account_status: "applicant" }), false);
+  assert.equal(portalUnlocked({ role: "intern", account_status: "applicant" }), false);
+  assert.equal(portalUnlocked({ role: "volunteer", account_status: "inactive" }), false);
+  assert.equal(portalUnlocked({ role: "intern", account_status: "alumni" }), false);
+  assert.equal(portalUnlocked({ role: "admin", account_status: "active" }), false);
 });
 
 test("a shift signup checks approval, background check, and tags", () => {

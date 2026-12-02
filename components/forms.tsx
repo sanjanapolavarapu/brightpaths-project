@@ -17,9 +17,15 @@ function Submit({ children }: { children: string }) {
 }
 
 export function ApplyForm({ tags }: { tags: Tag[] }) {
-  const [state, action] = useActionState(applyAction, { error: "" });
+  const [state, submit, pending] = useActionState(applyAction, { error: "" });
   return (
-    <form className="stack" action={action}>
+    <form
+      className="stack"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit(new FormData(event.currentTarget));
+      }}
+    >
       {state.error ? <p className="banner bad">{state.error}</p> : null}
       <div className="form-grid">
         <label className="field">
@@ -115,7 +121,9 @@ export function ApplyForm({ tags }: { tags: Tag[] }) {
         <span>Anything you&apos;ve done that might help? Optional.</span>
         <textarea className="short" name="experience" />
       </label>
-      <Submit>Send my application</Submit>
+      <button className="btn" type="submit" disabled={pending}>
+        {pending ? "Saving…" : "Send my application"}
+      </button>
     </form>
   );
 }
@@ -236,9 +244,8 @@ export function MessageComposer({
   body?: string;
 }) {
   const [state, action] = useActionState(sendMessageAction, { error: "" });
-  const [channel, setChannel] = useState<"email" | "sms">("email");
   const people = `${recipientCount} ${recipientCount === 1 ? "person" : "people"}`;
-  const sendLabel = channel === "email" ? (mailReady ? "Send to portal and email" : "Save, then email") : "Save in the portal";
+  const sendLabel = mailReady ? "Send to portal and email" : "Save, then email";
   return (
     <form className="stack" action={action}>
       {state.error ? <p className="banner bad">{state.error}</p> : null}
@@ -250,29 +257,15 @@ export function MessageComposer({
       ))}
       <p>
         {people} will see this in the portal.
-        {channel === "email" && mailReady ? ` Each one is also emailed from ${fromEmail}.` : null}
-        {channel === "email" && !mailReady
-          ? ` Then open the email and send it from ${fromEmail}.`
-          : null}
-        {channel === "sms" ? " Text stays in the portal. It is not sent to phones." : null}
+        {mailReady ? ` Each one is also emailed from ${fromEmail}.` : ` Then open the email and send it from ${fromEmail}.`}
       </p>
-      <div className="checks">
-        <label className="check">
-          <input type="radio" name="channel" value="email" checked={channel === "email"} onChange={() => setChannel("email")} /> Email
-        </label>
-        <label className="check">
-          <input type="radio" name="channel" value="sms" checked={channel === "sms"} onChange={() => setChannel("sms")} /> Portal only
-        </label>
-      </div>
-      {channel === "email" ? (
-        <label className="field">
-          <span>Subject</span>
-          <input name="subject" required maxLength={140} defaultValue={subject} />
-        </label>
-      ) : null}
       <label className="field">
-        <span>{channel === "sms" ? "Note (320 characters or fewer)" : "Announcement"}</span>
-        <textarea name="body" required maxLength={channel === "sms" ? 320 : 5000} defaultValue={body} />
+        <span>Subject</span>
+        <input name="subject" required maxLength={140} defaultValue={subject} />
+      </label>
+      <label className="field">
+        <span>Announcement</span>
+        <textarea name="body" required maxLength={5000} defaultValue={body} />
       </label>
       <SendAnnouncement label={sendLabel} disabled={!recipientCount} />
     </form>

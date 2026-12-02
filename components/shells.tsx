@@ -1,5 +1,5 @@
 import type { User } from "@/lib/types";
-import { AdminNav, PortalNav } from "./nav";
+import { AdminNav, AlertBell, PortalNav } from "./nav";
 import { SignOutButton } from "./sign-out";
 
 function todayLabel() {
@@ -22,11 +22,12 @@ export function AdminShell({
 }) {
   return (
     <div className="app-shell">
-      <AdminNav unread={unread} />
+      <AdminNav />
       <div className="main-col">
         <div className="topbar no-print">
           <p className="topbar-kicker">{todayLabel()}</p>
           <div className="who">
+            <AlertBell unread={unread} />
             <span className="avatar" aria-hidden="true">
               {user.name.slice(0, 1)}
             </span>
@@ -43,15 +44,17 @@ export function AdminShell({
 export function PortalShell({
   user,
   unread,
+  unlocked,
   children,
 }: {
   user: User;
   unread: number;
+  unlocked: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div className="app-shell">
-      <PortalNav unread={unread} />
+      <PortalNav unread={unread} unlocked={unlocked} />
       <div className="main-col">
         <div className="topbar no-print">
           <p className="topbar-kicker">

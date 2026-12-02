@@ -1,3 +1,5 @@
+import { randomInt } from "crypto";
+
 export type DeliveryStatus = "sent" | "failed" | "skipped";
 
 export type DeliveryResult = {
@@ -40,10 +42,10 @@ export function groupAnnouncementText(body: string) {
   return `${body.trim()}\n\nThis note is also in your Brightpaths volunteer portal.`;
 }
 
-export function mailboxDraft(input: { subject: string; body: string; emails: string[] }) {
+export function mailboxDraft(input: { subject: string; body: string; emails: string[]; portalNote?: boolean }) {
   const emails = [...new Set(input.emails.map((email) => email.trim()).filter((email) => isEmail(email)))];
   const subject = input.subject.replace(/[\r\n]+/g, " ").slice(0, 140);
-  const text = groupAnnouncementText(input.body);
+  const text = input.portalNote === false ? input.body.trim() : groupAnnouncementText(input.body);
   const withBcc = `mailto:?bcc=${encodeURIComponent(emails.join(","))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
   const subjectOnly = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
   const needsBccPaste = withBcc.length > MAILTO_LIMIT;
@@ -60,6 +62,27 @@ export function announcementText(name: string, body: string) {
   const first = name.trim().split(/\s+/)[0];
   const hello = first ? `Hi ${first},\n\n` : "";
   return `${hello}${body.trim()}\n\nThis note is also in your Brightpaths volunteer portal.`;
+}
+
+const TEMP_PASSWORD_ALPHABET = "abcdefghijkmnopqrstuvwxyz23456789";
+
+export function temporaryPassword() {
+  const extra = Array.from({ length: 4 }, () => TEMP_PASSWORD_ALPHABET[randomInt(TEMP_PASSWORD_ALPHABET.length)]).join("");
+  return `brightpaths${extra}`;
+}
+
+export function accountCreatedBody(temporaryPassword: string, signInUrl: string) {
+  const url = signInUrl.replace(/[\r\n]/g, "").trim();
+  const where = url
+    ? `Sign in here: ${url}`
+    : "Sign in to the Brightpaths volunteer portal with this email address.";
+  return `An account was created for you on the Brightpaths volunteer portal.\n\n${where}\n\nThe password on the account right now is temporary:\n\n${temporaryPassword}\n\nAfter you sign in, choose your own password. Use one you do not use anywhere else. Then tell us how you'd like to help.`;
+}
+
+export function accountCreatedText(name: string, temporaryPassword: string, signInUrl: string) {
+  const first = name.trim().split(/\s+/)[0];
+  const hello = first ? `Hi ${first},\n\n` : "";
+  return `${hello}${accountCreatedBody(temporaryPassword, signInUrl)}`;
 }
 
 export function mailProblem(email: string): "invalid" | "practice" | null {
@@ -99,12 +122,7 @@ function staffError(status: number, payload: string) {
   return "The email service could not send this.";
 }
 
-export async function sendAnnouncementEmail(input: {
-  to: string;
-  name: string;
-  subject: string;
-  body: string;
-}): Promise<DeliveryResult> {
+async function deliverEmail(input: { to: string; subject: string; text: string }): Promise<DeliveryResult> {
   const problem = mailProblem(input.to);
   if (problem === "invalid") return { status: "failed", error: "That email address is not valid." };
   if (problem === "practice") return { status: "skipped", error: "Practice address, so no email was sent." };
@@ -112,7 +130,6 @@ export async function sendAnnouncementEmail(input: {
   const settings = fromAddress();
   if (!settings) return { status: "skipped", error: "Email is not set up on this site." };
 
-  const text = announcementText(input.name, input.body);
   const subject = input.subject.replace(/[\r\n]+/g, " ").slice(0, 140);
   try {
     const response = await fetch("https://api.resend.com/emails", {
@@ -125,8 +142,8 @@ export async function sendAnnouncementEmail(input: {
         from: settings.from,
         to: [input.to.trim()],
         subject,
-        text,
-        html: `<div style="font-family: sans-serif; font-size: 16px; line-height: 1.5; color: #1c2b33;">${escapeHtml(text).replaceAll("\n", "<br>")}</div>`,
+        text: input.text,
+        html: `<div style="font-family: sans-serif; font-size: 16px; line-height: 1.5; color: #1c2b33;">${escapeHtml(input.text).replaceAll("\n", "<br>")}</div>`,
         ...(settings.replyTo ? { reply_to: settings.replyTo } : {}),
       }),
       signal: AbortSignal.timeout(12_000),
@@ -139,6 +156,47 @@ export async function sendAnnouncementEmail(input: {
   } catch {
     return { status: "failed", error: "The email service could not be reached." };
   }
+}
+
+export async function sendAnnouncementEmail(input: {
+  to: string;
+  name: string;
+  subject: string;
+  body: string;
+}): Promise<DeliveryResult> {
+  return deliverEmail({
+    to: input.to,
+    subject: input.subject,
+    text: announcementText(input.name, input.body),
+  });
+}
+
+export function passwordResetText(name: string, resetUrl: string) {
+  const first = name.trim().split(/\s+/)[0];
+  const hello = first ? `Hi ${first},\n\n` : "";
+  const url = resetUrl.replace(/[\r\n]/g, "").trim();
+  return `${hello}A password reset was requested for your Brightpaths volunteer portal account.\n\nChoose a new password here. This link works for one hour:\n\n${url}\n\nIf you did not ask for this, you can ignore this email. Your password stays the same.`;
+}
+
+export async function sendPasswordResetEmail(input: { to: string; name: string; resetUrl: string }): Promise<DeliveryResult> {
+  return deliverEmail({
+    to: input.to,
+    subject: "Reset your Brightpaths password",
+    text: passwordResetText(input.name, input.resetUrl),
+  });
+}
+
+export async function sendAccountCreatedEmail(input: {
+  to: string;
+  name: string;
+  temporaryPassword: string;
+  signInUrl: string;
+}): Promise<DeliveryResult> {
+  return deliverEmail({
+    to: input.to,
+    subject: "Your Brightpaths volunteer portal account",
+    text: accountCreatedText(input.name, input.temporaryPassword, input.signInUrl),
+  });
 }
 
 export async function sendAnnouncementEmails<T extends { email: string; name: string }>(
@@ -157,6 +215,31 @@ export async function sendAnnouncementEmails<T extends { email: string; name: st
         name: person.name,
         subject: message.subject,
         body: message.body,
+      });
+      results[index] = { ...person, ...delivery };
+    }
+  };
+  const workers = Math.min(4, people.length);
+  await Promise.all(Array.from({ length: workers }, () => worker()));
+  return results;
+}
+
+export async function sendAccountCreatedEmails<T extends { email: string; name: string; temporaryPassword: string }>(
+  people: T[],
+  message: { signInUrl: string },
+) {
+  const results: Array<T & DeliveryResult> = new Array(people.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < people.length) {
+      const index = next;
+      next += 1;
+      const person = people[index];
+      const delivery = await sendAccountCreatedEmail({
+        to: person.email,
+        name: person.name,
+        temporaryPassword: person.temporaryPassword,
+        signInUrl: message.signInUrl,
       });
       results[index] = { ...person, ...delivery };
     }

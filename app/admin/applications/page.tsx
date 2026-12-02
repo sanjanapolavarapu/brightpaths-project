@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { PageHeader, Pill } from "@/components/ui";
+import { Flash, PageHeader, Pill } from "@/components/ui";
 import { applicationCounts, listApplications } from "@/lib/data";
 import { applicationLabel, formatWhen, queryValue, roleLabel } from "@/lib/format";
 import type { ApplicationStatus } from "@/lib/types";
@@ -28,6 +28,7 @@ export default async function ApplicationsPage({
   return (
     <div id="content">
       <PageHeader title="Applications" />
+      <Flash error={queryValue(params.error)} saved={queryValue(params.saved)} />
       <nav className="tabs">
         {views.map((item) => (
           <Link key={item.key} className={item.key === current.key ? "current" : ""} href={`/admin/applications?view=${item.key}`}>

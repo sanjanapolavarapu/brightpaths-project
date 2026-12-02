@@ -9,7 +9,7 @@ export type ApplicationStatus =
   | "rejected";
 export type EventStatus = "draft" | "open" | "cancelled" | "completed";
 export type SignupStatus = "signed_up" | "waitlist" | "cancelled" | "attended" | "no_show";
-export type Channel = "email" | "sms";
+export type Channel = "email" | "sms" | "both";
 
 export type User = {
   id: number;
@@ -20,6 +20,8 @@ export type User = {
   account_status: AccountStatus;
   background_check: BackgroundCheck;
   availability: string;
+  must_change_password?: number;
+  needs_application?: number;
   created_at: string;
 };
 

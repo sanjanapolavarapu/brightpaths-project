@@ -8,13 +8,17 @@ export function MailboxSend({
   subject,
   body,
   emails,
+  intro,
+  portalNote = true,
 }: {
   fromEmail: string;
   subject: string;
   body: string;
   emails: string[];
+  intro?: string;
+  portalNote?: boolean;
 }) {
-  const draft = mailboxDraft({ subject, body, emails });
+  const draft = mailboxDraft({ subject, body, emails, portalNote });
   const practice = draft.emails.filter((email) => mailProblem(email) === "practice").length;
   const [copied, setCopied] = useState(false);
 
@@ -28,8 +32,8 @@ export function MailboxSend({
     <section className="card stack">
       <h2>Send the email</h2>
       <p>
-        This note is already in the portal. Open it in your mail and send it from {fromEmail}. The addresses go in BCC,
-        so people do not see each other.
+        {intro ??
+          `This note is already in the portal. Open it in your mail and send it from ${fromEmail}. The addresses go in BCC, so people do not see each other.`}
       </p>
       {draft.needsBccPaste ? (
         <p className="muted">This list is too long for one link. The addresses are copied when you open the email. Paste them into BCC.</p>

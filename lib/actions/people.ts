@@ -1,13 +1,47 @@
 "use server";
 
 import bcrypt from "bcryptjs";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { requireAdmin, requireUser, verifyLogin } from "../auth";
+import { createSession, homeFor, replacePassword, requireAdmin, requireUser, setSessionCookie, verifyLogin } from "../auth";
 import { emailTaken, getUser, listTags, replaceUserTags } from "../data";
 import { getDb } from "../db";
-import { idOf, isEmail, tagIdsFrom, text, uniqueEmail, validPhone } from "../form";
+import { idOf, isEmail, tagIdsFrom, text, uniqueEmail, validPhone, withParam } from "../form";
 import { nowIso } from "../format";
 import { readVolunteerCsv, readVolunteerTable, tagIdsForLabels } from "../import-csv";
+import { accountCreatedText, mailConfigured, sendAccountCreatedEmails, temporaryPassword } from "../mail";
+import { ownPasswordIssue } from "../password-word";
+
+const ACCOUNT_EMAIL_SUBJECT = "Your Brightpaths volunteer portal account";
+
+export type ImportNote = {
+  email: string;
+  name: string;
+  subject: string;
+  body: string;
+};
+
+export type ImportDraft = {
+  added: number;
+  skipped: number;
+  omitted: boolean;
+  emailed: number;
+  notes: ImportNote[];
+};
+
+async function portalSignInUrl() {
+  const headerList = await headers();
+  const host = (headerList.get("x-forwarded-host") || headerList.get("host") || "").split(",")[0].trim();
+  if (!host || host.length > 200 || /[\s/\\]/.test(host)) return "";
+  const forwarded = (headerList.get("x-forwarded-proto") || "").split(",")[0].trim().toLowerCase();
+  const proto =
+    forwarded === "http" || forwarded === "https"
+      ? forwarded
+      : host.startsWith("localhost") || host.startsWith("127.0.0.1")
+        ? "http"
+        : "https";
+  return `${proto}://${host}/login`;
+}
 
 export async function savePersonAction(formData: FormData) {
   await requireAdmin();
@@ -49,6 +83,24 @@ export async function addNoteAction(formData: FormData) {
   redirect(`/admin/people/${id}?saved=note`);
 }
 
+export async function chooseOwnPasswordAction(_prev: { error: string }, formData: FormData) {
+  const user = await requireUser();
+  const db = await getDb();
+  const flag = await db.prepare("SELECT must_change_password FROM users WHERE id = $1").get(user.id) as
+    | { must_change_password: number }
+    | undefined;
+  if (Number(flag?.must_change_password) !== 1) redirect(homeFor(user));
+  const nextPassword = String(formData.get("password") ?? "");
+  const confirm = String(formData.get("confirm") ?? "");
+  const issue = ownPasswordIssue(nextPassword, confirm);
+  if (issue === "short") return { error: "Use a password of at least 8 characters." };
+  if (issue === "match") return { error: "Those passwords do not match." };
+  const replaced = await replacePassword(user.id, nextPassword);
+  if (!replaced) return { error: "That password could not be saved. Try again." };
+  await setSessionCookie(createSession(replaced.email, replaced.sessionVersion));
+  redirect(homeFor(user));
+}
+
 export async function updateOwnProfileAction(formData: FormData) {
   const user = await requireUser();
   const phone = text(formData, "phone");
@@ -61,20 +113,15 @@ export async function updateOwnProfileAction(formData: FormData) {
   if (nextPassword || current) {
     if (nextPassword.length < 8) redirect("/portal/profile?error=password");
     if (!await verifyLogin(user.email, current)) redirect("/portal/profile?error=credentials");
-    await (await getDb())
-      .prepare("UPDATE users SET password_hash = $1 WHERE id = $2")
-      .run(bcrypt.hashSync(nextPassword, 10), user.id);
+    const replaced = await replacePassword(user.id, nextPassword);
+    if (replaced) await setSessionCookie(createSession(replaced.email, replaced.sessionVersion));
     redirect("/portal/profile?saved=password");
   }
   redirect("/portal/profile?saved=contact");
 }
 
-export async function importVolunteersAction(formData: FormData) {
+export async function importVolunteersAction(_prev: ImportDraft | null, formData: FormData): Promise<ImportDraft | null> {
   await requireAdmin();
-  const password = String(formData.get("password") ?? "");
-  const confirm = String(formData.get("confirm") ?? "");
-  if (password.length < 8) redirect("/admin/people?error=password");
-  if (password !== confirm) redirect("/admin/people?error=match");
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) redirect("/admin/people?error=csv");
   if (file.size > 2_000_000) redirect("/admin/people?error=large");
@@ -94,6 +141,7 @@ export async function importVolunteersAction(formData: FormData) {
   const stamp = nowIso();
   let added = 0;
   let skipped = parsed.skipped;
+  const created: { email: string; name: string; temporaryPassword: string }[] = [];
   const seen = new Set<string>();
   for (const row of parsed.rows) {
     const digits = row.phone.replace(/\D/g, "");
@@ -107,13 +155,14 @@ export async function importVolunteersAction(formData: FormData) {
       skipped += 1;
       continue;
     }
+    const password = temporaryPassword();
     let inserted: { lastInsertRowid: number };
     try {
       inserted = await db
         .prepare(
           `INSERT INTO users
-            (email, password_hash, name, phone, role, account_status, background_check, availability, created_at)
-           VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, $8)
+            (email, password_hash, name, phone, role, account_status, background_check, availability, must_change_password, needs_application, created_at)
+           VALUES ($1, $2, $3, $4, $5, 'active', $6, $7, 1, 1, $8)
            RETURNING id`,
         )
         .run(row.email, bcrypt.hashSync(password, 10), row.name, phone, row.role, row.background, row.availability, stamp);
@@ -129,9 +178,110 @@ export async function importVolunteersAction(formData: FormData) {
     }
     const tagIds = tagIdsForLabels(row.tags, tags);
     if (tagIds.length) await replaceUserTags(id, tagIds);
+    created.push({ email: row.email, name: row.name, temporaryPassword: password });
     added += 1;
   }
-  const omitted = parsed.omitted ? "&omitted=1" : "";
-  redirect(`/admin/people?saved=import&added=${added}&skipped=${skipped}${omitted}`);
+  const omitted = parsed.omitted;
+  const signInUrl = await portalSignInUrl();
+  const noteFor = (person: { email: string; name: string; temporaryPassword: string }) => ({
+    email: person.email,
+    name: person.name,
+    subject: ACCOUNT_EMAIL_SUBJECT,
+    body: accountCreatedText(person.name, person.temporaryPassword, signInUrl),
+  });
+  if (!created.length) {
+    const omittedQuery = omitted ? "&omitted=1" : "";
+    redirect(`/admin/people?saved=import&added=${added}&skipped=${skipped}&mail=off${omittedQuery}`);
+  }
+  if (!mailConfigured()) {
+    return { added, skipped, omitted, emailed: 0, notes: created.map(noteFor) };
+  }
+  const deliveries = await sendAccountCreatedEmails(created, { signInUrl });
+  const emailed = deliveries.filter((delivery) => delivery.status === "sent").length;
+  const unsent = deliveries.filter((delivery) => delivery.status !== "sent");
+  if (!unsent.length) {
+    const omittedQuery = omitted ? "&omitted=1" : "";
+    redirect(
+      `/admin/people?saved=import&added=${added}&skipped=${skipped}&emailed=${emailed}&mail=on${omittedQuery}`,
+    );
+  }
+  return { added, skipped, omitted, emailed, notes: unsent.map(noteFor) };
+}
+
+function safeDeleteReturn(value: string, id: number) {
+  if (value === "/admin/people" || value === "/admin/archive" || value === `/admin/people/${id}`) return value;
+  return "/admin/people";
+}
+
+const DELETE_PERSON = `
+WITH gone AS (
+  SELECT id FROM users WHERE id = $1 AND role <> 'admin'
+),
+drop_notifications AS (
+  DELETE FROM notifications WHERE user_id IN (SELECT id FROM gone)
+),
+drop_recipients AS (
+  DELETE FROM message_recipients WHERE user_id IN (SELECT id FROM gone)
+),
+drop_signups AS (
+  DELETE FROM signups WHERE user_id IN (SELECT id FROM gone)
+),
+drop_hours AS (
+  DELETE FROM hours_entries WHERE user_id IN (SELECT id FROM gone)
+),
+drop_application_alerts AS (
+  DELETE FROM notifications
+  WHERE href IN (
+    SELECT '/admin/applications/' || applications.id::text
+    FROM applications
+    WHERE applications.user_id IN (SELECT id FROM gone)
+  )
+  OR href IN (
+    SELECT '/admin/people/' || gone.id::text FROM gone
+    UNION
+    SELECT '/admin/people/' || gone.id::text || '/summary' FROM gone
+  )
+),
+drop_applications AS (
+  DELETE FROM applications WHERE user_id IN (SELECT id FROM gone)
+),
+drop_tags AS (
+  DELETE FROM user_tags WHERE user_id IN (SELECT id FROM gone)
+),
+drop_notes AS (
+  DELETE FROM notes WHERE user_id IN (SELECT id FROM gone)
+),
+drop_sessions AS (
+  DELETE FROM sessions WHERE user_id IN (SELECT id FROM gone)
+),
+keep_notes AS (
+  UPDATE notes SET author_id = $2
+  WHERE author_id IN (SELECT id FROM gone) AND user_id NOT IN (SELECT id FROM gone)
+),
+keep_hours AS (
+  UPDATE hours_entries SET logged_by = $2
+  WHERE logged_by IN (SELECT id FROM gone) AND user_id NOT IN (SELECT id FROM gone)
+),
+keep_events AS (
+  UPDATE events SET created_by = $2 WHERE created_by IN (SELECT id FROM gone)
+),
+keep_messages AS (
+  UPDATE messages SET sent_by = $2 WHERE sent_by IN (SELECT id FROM gone)
+)
+DELETE FROM users WHERE id IN (SELECT id FROM gone) RETURNING id`;
+
+export async function deletePersonAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = idOf(formData.get("id"));
+  const password = String(formData.get("password") ?? "");
+  const back = safeDeleteReturn(String(formData.get("returnTo") ?? ""), id);
+  if (!id || id === admin.id) redirect(withParam(back, "error", "person"));
+  if (!password || !(await verifyLogin(admin.email, password))) {
+    redirect(withParam(back, "error", "staffpassword"));
+  }
+  const removed = await (await getDb()).prepare(DELETE_PERSON).run(id, admin.id);
+  if (!removed.lastInsertRowid) redirect(withParam(back, "error", "person"));
+  const list = back.startsWith("/admin/archive") ? "/admin/archive" : "/admin/people";
+  redirect(`${list}?saved=deleted`);
 }
 

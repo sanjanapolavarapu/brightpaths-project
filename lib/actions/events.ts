@@ -6,7 +6,7 @@ import { getEvent, getSignup, getUser, hasHoursForEvent, insertHours, listTags, 
 import { getDb } from "../db";
 import { adminPath, idOf, tagIdsFrom, text, withParam } from "../form";
 import { easternDateKey, easternLocalToIso, isYmd, nowIso } from "../format";
-import { attendanceDecision, signupDecision } from "../rules";
+import { attendanceDecision, portalUnlocked, signupDecision } from "../rules";
 
 export async function saveEventAction(_prev: { error: string }, formData: FormData) {
   const admin = await requireAdmin();
@@ -80,6 +80,7 @@ export async function saveEventAction(_prev: { error: string }, formData: FormDa
 
 export async function signupAction(formData: FormData) {
   const user = await requireUser();
+  if (!portalUnlocked(user)) redirect("/portal");
   const eventId = idOf(formData.get("eventId"));
   const event = await getEvent(eventId);
   const issues = event ? qualificationIssues(user, event, await tagIdsForUser(user.id)) : [];
@@ -166,6 +167,7 @@ export async function logHoursAction(formData: FormData) {
     redirect(withParam(returnTo, "error", "hours"));
   }
   if (eventId && !await getEvent(eventId)) redirect(withParam(returnTo, "error", "missing"));
+  if (eventId && (await hasHoursForEvent(userId, eventId))) redirect(withParam(returnTo, "error", "duplicate"));
   await insertHours({
     userId,
     eventId: eventId || null,

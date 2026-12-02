@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
 import { Montserrat } from "next/font/google";
+import { ApplicationGate } from "@/components/application-gate";
+import { AuthReturn } from "@/components/auth-return";
+import { PasswordGate } from "@/components/password-gate";
+import { completeImportedApplicationAction } from "@/lib/actions/applications";
+import { getCurrentUser } from "@/lib/auth";
+import { listTags, tagIdsForUser } from "@/lib/data";
 import "./globals.css";
 
 const sans = Montserrat({
@@ -15,13 +21,28 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic";
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const user = await getCurrentUser();
+  const askPassword = user?.must_change_password === 1;
+  const askApplication = Boolean(user && !askPassword && user.needs_application === 1 && user.role !== "admin");
+  const tags = askApplication && user ? await listTags() : [];
+  const selected = askApplication && user ? await tagIdsForUser(user.id) : [];
   return (
     <html lang="en" className={sans.variable}>
       <body>
         <a className="skip" href="#content">
           Skip to content
         </a>
+        <AuthReturn />
+        {askPassword ? <PasswordGate /> : null}
+        {askApplication && user ? (
+          <ApplicationGate
+            tags={tags}
+            availability={user.availability}
+            selected={selected}
+            action={completeImportedApplicationAction}
+          />
+        ) : null}
         {children}
       </body>
     </html>

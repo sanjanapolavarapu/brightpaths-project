@@ -15,6 +15,12 @@ export function nowIso() {
   return new Date().toISOString();
 }
 
+export function announcementCutoff(from = new Date()) {
+  const cutoff = new Date(from.getTime());
+  cutoff.setMonth(cutoff.getMonth() - 3);
+  return cutoff.toISOString();
+}
+
 export function dayOffset(days: number) {
   const date = new Date();
   date.setDate(date.getDate() + days);
@@ -200,6 +206,16 @@ export function signupLabel(status: SignupStatus) {
   return "Attended";
 }
 
+export function channelLabel(channel: string) {
+  if (channel === "both") return "Email and text";
+  if (channel === "sms") return "Text";
+  return "Email";
+}
+
+export function sendsEmail(channel: string) {
+  return channel === "email" || channel === "both";
+}
+
 export function emailDeliveryLabel(status: string) {
   if (status === "sent") return "Sent";
   if (status === "failed" || status === "skipped") return "Not sent";
@@ -235,12 +251,11 @@ export function dateRange(params: { range?: string; from?: string; to?: string }
   if (params.range === "all") {
     return { from: "", to: "", label: "All recorded hours", key: "all" };
   }
+  const today = easternDateKey(new Date().toISOString());
   if (params.range === "quarter") {
-    return { from: dayOffset(-90), to: dayOffset(0), label: "Last 3 months", key: "quarter" };
+    return { from: addCalendarDays(today, -90), to: today, label: "Last 3 months", key: "quarter" };
   }
-  const now = new Date();
-  const from = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
-  return { from, to: dayOffset(0), label: "This month", key: "month" };
+  return { from: `${today.slice(0, 7)}-01`, to: today, label: "This month", key: "month" };
 }
 
 export function isYmd(value: string) {

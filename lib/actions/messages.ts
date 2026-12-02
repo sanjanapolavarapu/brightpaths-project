@@ -10,14 +10,11 @@ import { mailConfigured, sendAnnouncementEmails } from "../mail";
 
 export async function sendMessageAction(_prev: { error: string }, formData: FormData) {
   const admin = await requireAdmin();
-  const channel = text(formData, "channel");
   const subject = text(formData, "subject");
   const body = text(formData, "body");
   const filters = filtersFrom(formData);
-  if (channel !== "email" && channel !== "sms") return { error: "Choose email or a portal note." };
   if (!body) return { error: "Write an announcement before sending." };
-  if (channel === "email" && !subject) return { error: "Email announcements need a subject." };
-  if (channel === "sms" && body.length > 320) return { error: "Keep portal notes to 320 characters." };
+  if (!subject) return { error: "Email announcements need a subject." };
   if (body.length > 5000 || subject.length > 140) return { error: "That announcement is too long." };
 
   const recipients = await findRecipients(filters);
@@ -32,7 +29,7 @@ export async function sendMessageAction(_prev: { error: string }, formData: Form
            VALUES ($1, $2, $3, $4, $5, $6)
            RETURNING id`,
         )
-        .run(channel, channel === "email" ? subject : "", body, summary, admin.id, nowIso())
+        .run("email", subject, body, summary, admin.id, nowIso())
     ).lastInsertRowid,
   );
   const insert = await db.prepare("INSERT INTO message_recipients (message_id, user_id) VALUES ($1, $2)");
@@ -41,13 +38,11 @@ export async function sendMessageAction(_prev: { error: string }, formData: Form
     await notifyUser(
       person.id,
       "message",
-      channel === "email" ? subject : "New announcement",
+      subject,
       "A new announcement is in your portal.",
       "/portal/messages",
     );
   }
-
-  if (channel !== "email") redirect(`/admin/messages/${messageId}?saved=text`);
 
   const configured = mailConfigured();
   const deliveries = configured

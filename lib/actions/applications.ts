@@ -2,11 +2,12 @@
 
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
-import { createSession, requireAdmin, setSessionCookie } from "../auth";
-import { createApplication, createUser, emailTaken, getApplication, getUser, interestIds, listTags, notifyAdmins, notifyUser, replaceUserTags } from "../data";
+import { createSession, homeFor, requireAdmin, requireUser, setSessionCookie } from "../auth";
+import { createApplication, createUser, emailTaken, getApplication, getApplicationForUser, getUser, interestIds, listTags, notifyAdmins, notifyUser, replaceUserTags } from "../data";
 import { getDb } from "../db";
 import { idOf, isEmail, tagIdsFrom, text, validPhone } from "../form";
 import { nowIso } from "../format";
+import { intakeIssue } from "../rules";
 
 export async function applyAction(_prev: { error: string }, formData: FormData) {
   const first = text(formData, "firstName");
@@ -74,6 +75,63 @@ export async function applyAction(_prev: { error: string }, formData: FormData) 
   );
   await setSessionCookie(createSession(email));
   redirect("/portal?saved=applied");
+}
+
+export async function completeImportedApplicationAction(_prev: { error: string }, formData: FormData) {
+  const user = await requireUser();
+  if (user.role !== "volunteer" && user.role !== "intern") redirect(homeFor(user));
+  const db = await getDb();
+  const flag = (await db.prepare("SELECT needs_application FROM users WHERE id = $1").get(user.id)) as
+    | { needs_application: number }
+    | undefined;
+  if (Number(flag?.needs_application) !== 1) redirect(homeFor(user));
+  const existing = await getApplicationForUser(user.id);
+  if (existing) {
+    await db.prepare("UPDATE users SET needs_application = 0 WHERE id = $1").run(user.id);
+    redirect(homeFor(user));
+  }
+
+  const why = text(formData, "why");
+  const experience = text(formData, "experience");
+  const otherHelp = text(formData, "otherHelp");
+  const availability = text(formData, "availability");
+  const interests = tagIdsFrom(formData);
+  const volunteerAs = text(formData, "volunteerAs");
+  const cadence = text(formData, "cadence");
+  const issue = intakeIssue({ volunteerAs, cadence, availability, interests, otherHelp, why, experience });
+  if (issue === "who") {
+    return { error: "Choose who you are coming with, and whether you want a one-time or ongoing opportunity." };
+  }
+  if (issue === "availability") return { error: "Say when you can usually be here." };
+  if (issue === "interest") return { error: "Choose at least one way to help, or describe another interest." };
+  if (issue === "long") return { error: "Please shorten the written answers." };
+
+  const knownTags = new Set((await listTags()).map((tag) => tag.id));
+  const chosen = interests.filter((id) => knownTags.has(id));
+  if (chosen.length !== interests.length) return { error: "Choose an interest from the list." };
+
+  const applicationId = await createApplication({
+    userId: user.id,
+    role: user.role,
+    why,
+    experience,
+    availability,
+    interests: chosen,
+    volunteerAs,
+    cadence,
+    otherHelp,
+  });
+  await db
+    .prepare("UPDATE users SET availability = $1, needs_application = 0 WHERE id = $2")
+    .run(availability, user.id);
+  await replaceUserTags(user.id, chosen);
+  await notifyAdmins(
+    "application",
+    "New application",
+    `${user.name} submitted a ${user.role} application.`,
+    `/admin/applications/${applicationId}`,
+  );
+  redirect(homeFor(user));
 }
 
 export async function updateApplicationAction(formData: FormData) {

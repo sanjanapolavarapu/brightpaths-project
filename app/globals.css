@@ -277,6 +277,31 @@ button { cursor: pointer; }
   font-weight: 700;
 }
 .who { display: flex; align-items: center; gap: 0.6rem; }
+.alert-bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.alert-bell svg { width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+.alert-bell:hover, .alert-bell.active { background: var(--cream); color: var(--teal-deep); }
+.alert-bell .badge { position: absolute; top: -0.2rem; right: -0.35rem; }
+.password-gate, .intake-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: 1.2rem;
+  background: rgba(22, 48, 68, 0.45);
+}
+.password-gate .card { width: min(28rem, 100%); }
+.intake-gate .card { width: min(40rem, 100%); max-height: min(90vh, 48rem); overflow: auto; }
 .avatar {
   width: 2rem;
   height: 2rem;
@@ -435,6 +460,15 @@ legend { font-weight: 700; padding: 0; }
 .check { display: flex; gap: 0.4rem; align-items: center; }
 .check input { width: auto; }
 
+.delete-person summary {
+  list-style: none;
+  cursor: pointer;
+  width: fit-content;
+}
+.delete-person summary::-webkit-details-marker { display: none; }
+.delete-person-form { margin-top: 0.7rem; min-width: 16rem; }
+.delete-person-form p { margin: 0; }
+
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 0.7rem 0.55rem; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -484,6 +518,7 @@ td a:hover { text-decoration: underline; }
 .pill.meta { background: white; color: var(--ink); border-color: var(--line); }
 .pill.channel.email { background: #e7f0fb; color: #1a4f86; }
 .pill.channel.sms { background: #fff1d6; color: #8a5608; }
+.pill.channel.both { background: #e3f6f4; color: #006e68; }
 .pill.tag { background: white; }
 .pill.tag.bags { color: #8a5608; border-color: #f0c36a; background: #fff8eb; }
 .pill.tag.childcare { color: #0c6a92; border-color: #9fd4ee; background: #f3fbfe; }

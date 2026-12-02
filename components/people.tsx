@@ -1,7 +1,45 @@
 import Link from "next/link";
+import { deletePersonAction } from "@/lib/actions/people";
 import { backgroundLabel, formatHours, roleLabel, statusLabel, tagList } from "@/lib/format";
 import type { PersonRow, Tag } from "@/lib/types";
 import { Pill, TagPill } from "./ui";
+
+export function DeletePerson({
+  id,
+  name,
+  returnTo,
+  open = false,
+}: {
+  id: number;
+  name: string;
+  returnTo: string;
+  open?: boolean;
+}) {
+  const form = (
+    <form className="stack delete-person-form" action={deletePersonAction}>
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="returnTo" value={returnTo} />
+      <p>
+        This permanently deletes {name} and their application, notes, shifts, and hours. It cannot be undone. A copy
+        already saved on Upkeep is a separate file and is not changed.
+      </p>
+      <label className="field">
+        <span>Your password</span>
+        <input name="password" type="password" required autoComplete="current-password" />
+      </label>
+      <button className="btn-danger" type="submit">
+        Delete forever
+      </button>
+    </form>
+  );
+  if (open) return form;
+  return (
+    <details className="delete-person">
+      <summary className="btn-danger">Delete</summary>
+      {form}
+    </details>
+  );
+}
 
 export function PeopleFilters({
   action,
@@ -72,7 +110,7 @@ export function PeopleFilters({
   );
 }
 
-export function PeopleTable({ people }: { people: PersonRow[] }) {
+export function PeopleTable({ people, listPath = "/admin/people" }: { people: PersonRow[]; listPath?: string }) {
   if (!people.length) return <p className="muted">No one matches those filters.</p>;
   return (
     <div className="table-wrap card">
@@ -85,6 +123,7 @@ export function PeopleTable({ people }: { people: PersonRow[] }) {
             <th>Tags</th>
             <th>Background check</th>
             <th>Hours</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -113,6 +152,9 @@ export function PeopleTable({ people }: { people: PersonRow[] }) {
                 <Pill value={person.background_check}>{backgroundLabel(person.background_check)}</Pill>
               </td>
               <td>{formatHours(Number(person.hours_total))}</td>
+              <td>
+                <DeletePerson id={person.id} name={person.name} returnTo={listPath} />
+              </td>
             </tr>
           ))}
         </tbody>

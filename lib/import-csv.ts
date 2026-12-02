@@ -58,7 +58,17 @@ function fieldFor(key: string): Field | "blocked" | null {
   }
   if (key.includes("avail") || key.includes("schedule") || key === "days" || key.includes("preferred")) return "availability";
   if (key.includes("background") || key === "screening" || key === "cleared") return "background";
-  if (key === "role" || key === "type" || key === "position" || key === "volunteer_type") return "role";
+  if (
+    key === "role" ||
+    key === "type" ||
+    key === "position" ||
+    key === "volunteer_type" ||
+    key.includes("volunteer_or_intern") ||
+    key === "volunteer_intern" ||
+    (key.includes("intern") && !key.includes("interest"))
+  ) {
+    return "role";
+  }
   if (
     key.includes("interest") ||
     key === "tags" ||
@@ -121,10 +131,14 @@ function splitList(value: string) {
 }
 
 function backgroundOf(value: string): VolunteerImport["background"] {
-  const text = value.toLowerCase();
+  const text = value.trim().toLowerCase();
+  if (!text) return "not_started";
+  if (/(pending|in progress|submitted|waiting|processing)/.test(text)) return "pending";
+  if (/\b(not|no|never|without)\b/.test(text) || text.startsWith("incomplete") || text.startsWith("un")) {
+    return "not_started";
+  }
   if (/expir/.test(text)) return "expired";
-  if (/(approv|clear|pass|complet|\byes\b)/.test(text)) return "approved";
-  if (/(pending|progress|submit|wait|process)/.test(text)) return "pending";
+  if (/(approved|cleared|passed|complete|\byes\b|\bclear\b|\bpass\b)/.test(text)) return "approved";
   return "not_started";
 }
 
@@ -226,6 +240,11 @@ export function readVolunteerTable(table: string[][]):
     });
 
   const cell = (record: string[], index: number) => (index >= 0 ? (record[index] ?? "").trim() : "");
+  const listCell = (record: string[], index: number) => {
+    if (index < 0) return "";
+    const parts = index === labels.length - 1 ? record.slice(index) : [record[index] ?? ""];
+    return parts.map((part) => part.trim()).filter(Boolean).join(", ");
+  };
   const rows: VolunteerImport[] = [];
   let skipped = 0;
   for (const record of data) {
@@ -243,7 +262,7 @@ export function readVolunteerTable(table: string[][]):
       continue;
     }
     const tags = [
-      ...tagIndexes.flatMap((index) => splitList(cell(record, index))),
+      ...tagIndexes.flatMap((index) => splitList(listCell(record, index))),
       ...yesIndexes.filter((index) => YES.test(cell(record, index))).map((index) => labels[index]),
     ];
     if (roleText && !PLAIN_ROLE.test(roleText)) tags.push(...splitList(roleText));
@@ -285,6 +304,16 @@ export function tagIdsForLabels(labels: string[], tags: { id: number; name: stri
     if (compactHits.length === 1) {
       ids.add(compactHits[0].id);
       continue;
+    }
+    if (compact.length >= 4) {
+      const contained = tags.filter((tag) => {
+        const tagKey = tag.name.toLowerCase().replace(/[^a-z0-9]/g, "");
+        return tagKey.includes(compact) || compact.includes(tagKey);
+      });
+      if (contained.length === 1) {
+        ids.add(contained[0].id);
+        continue;
+      }
     }
     if (key.length < 4) continue;
     const wordHits = tags.filter((tag) => tag.name.toLowerCase().split(/[^a-z0-9]+/).includes(key));

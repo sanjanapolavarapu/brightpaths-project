@@ -1,3 +1,14 @@
+export function portalUnlocked(user: { role: string; account_status: string }) {
+  return user.account_status === "active" && (user.role === "volunteer" || user.role === "intern");
+}
+
+export function portalHoldMessage(status: string) {
+  if (status === "inactive" || status === "alumni") {
+    return "This profile is archived. Hours are still here.";
+  }
+  return "Events, sign-up, and announcements open after staff approve your application.";
+}
+
 export function qualificationIssues(
   user: { role: string; account_status: string; background_check: string },
   event: { required_background_check: number; tags: { id: number; name: string }[] },
@@ -18,6 +29,25 @@ export function qualificationIssues(
     issues.push(`This one is for people tagged ${missing.map((tag) => tag.name).join(", ")}. Ask staff if that should be on your profile.`);
   }
   return issues;
+}
+
+const WHO = ["individual", "church_group", "corporate_group", "other"];
+const WHEN = ["once", "ongoing"];
+
+export function intakeIssue(input: {
+  volunteerAs: string;
+  cadence: string;
+  availability: string;
+  interests: number[];
+  otherHelp: string;
+  why: string;
+  experience: string;
+}) {
+  if (!WHO.includes(input.volunteerAs) || !WHEN.includes(input.cadence)) return "who" as const;
+  if (!input.availability.trim()) return "availability" as const;
+  if (!input.interests.length && !input.otherHelp.trim()) return "interest" as const;
+  if (input.why.length > 2000 || input.experience.length > 2000 || input.otherHelp.length > 500) return "long" as const;
+  return null;
 }
 
 export function interestIds(raw: string) {

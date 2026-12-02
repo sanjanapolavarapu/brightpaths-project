@@ -2,7 +2,7 @@
 
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
-import { requireAdmin, verifyLogin } from "../auth";
+import { createSession, replacePassword, requireAdmin, setSessionCookie, verifyLogin } from "../auth";
 import { emailTaken } from "../data";
 import { createBackup, getDb } from "../db";
 import { idOf, isEmail, text, validPhone } from "../form";
@@ -53,7 +53,8 @@ export async function changeStaffPasswordAction(formData: FormData) {
   if (next.length < 8) redirect("/admin/upkeep?error=password");
   if (next !== confirm) redirect("/admin/upkeep?error=match");
   if (!await verifyLogin(admin.email, current)) redirect("/admin/upkeep?error=credentials");
-  await (await getDb()).prepare("UPDATE users SET password_hash = $1 WHERE id = $2").run(bcrypt.hashSync(next, 10), admin.id);
+  const replaced = await replacePassword(admin.id, next);
+  if (replaced) await setSessionCookie(createSession(replaced.email, replaced.sessionVersion));
   redirect("/admin/upkeep?saved=password");
 }
 

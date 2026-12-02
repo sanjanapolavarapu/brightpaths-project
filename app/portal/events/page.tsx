@@ -4,6 +4,7 @@ import { CapacityBar, PageHeader, Pill } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { listEvents, qualificationIssues, suggestedEventsFor, tagIdsForUser } from "@/lib/data";
 import { currentEasternMonth, formatWhen, queryValue } from "@/lib/format";
+import { portalHoldMessage, portalUnlocked } from "@/lib/rules";
 
 export const metadata = { title: "Events" };
 
@@ -13,6 +14,14 @@ export default async function PortalEventsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireUser();
+  if (!portalUnlocked(user)) {
+    return (
+      <div className="stack" id="content">
+        <PageHeader title="Shifts" />
+        <p className="banner info">{portalHoldMessage(user.account_status)}</p>
+      </div>
+    );
+  }
   const params = await searchParams;
   const monthParam = queryValue(params.month);
   const fallback = currentEasternMonth();

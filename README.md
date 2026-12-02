@@ -24,6 +24,8 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+Forgot password sends through Supabase. The local site needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`. Supabase's built-in mail only delivers to the people on the Supabase project until a custom mail service is added.
+
 Staff announcements always show in the portal. To also email volunteers and interns, add:
 
 ```
@@ -32,21 +34,8 @@ EMAIL_FROM="Brightpaths <csears@pcaathens.org>"
 EMAIL_REPLY_TO=csears@pcaathens.org
 ```
 
-`EMAIL_FROM` has to be an address Resend is allowed to send from. Addresses ending in `.test` are practice data and are not emailed. A portal-only note is not sent to phones.
+`EMAIL_FROM` has to be an address Resend is allowed to send from. Addresses ending in `.test` are practice data and are not emailed.
 
 Records are in Supabase. They are not in a file in this folder.
 
-## Sample sign-in
-
-These accounts are practice data. The password for each one is `pathway`. The sample box and these emails stay off unless `SHOW_SAMPLE_LOGINS` is `1`.
-
-| Email | Who |
-| --- | --- |
-| staff@brightpaths.test | Staff dashboard |
-| maya@brightpaths.test | Volunteer, childcare, background check approved |
-| andre@brightpaths.test | Volunteer, big events, no background check |
-| priya@brightpaths.test | Intern |
-| luis@brightpaths.test | Alumni profile |
-| hannah@brightpaths.test | New application |
-
-The practice people, shifts, applications, hours, and messages should be removed in Supabase before real volunteers use the site. The portal has no delete button. Marking someone Inactive only hides them.
+The sign-in page does not list practice accounts. A fresh empty database still creates practice people for local development, and those addresses end in `.test`. Remove them in Supabase before real volunteers use the site. The portal has no delete button. Marking someone Inactive only hides them.

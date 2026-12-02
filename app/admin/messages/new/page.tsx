@@ -33,7 +33,7 @@ export default async function NewMessagePage({
     <div className="stack" id="content">
       <PageHeader
         title="New announcement"
-        lede="Choose volunteers, interns, or both. They see it in the portal, and email also sends a copy to their inbox."
+        lede="Choose volunteers, interns, or both. They see it in the portal. Email opens in your mail."
       />
       <section className="card stack">
         <h2>Who should get it</h2>
@@ -78,7 +78,7 @@ export default async function NewMessagePage({
         <ul>
           {recipients.map((person) => (
             <li key={person.id}>
-              {person.name} · {person.email} · {person.phone}
+              {person.name} · {person.email}
             </li>
           ))}
         </ul>
