@@ -51,6 +51,7 @@ export default async function ProfilePage({
             <p className="muted">Days and time of day.</p>
           </label>
           <h3>Change password</h3>
+          <p className="muted">If you were given a temporary password, replace it here.</p>
           <label className="field">
             <span>Current password</span>
             <input name="currentPassword" type="password" autoComplete="current-password" />

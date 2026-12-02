@@ -25,7 +25,7 @@ export default async function LoginPage({
         <div className="login-grid">
           <section className="card stack">
             <h1>Sign in</h1>
-            <Flash error={queryValue(params.error)} />
+            <Flash error={queryValue(params.error)} saved={queryValue(params.saved)} />
             <form className="stack" action={loginAction}>
               <label className="field">
                 <span>Email</span>
@@ -39,6 +39,9 @@ export default async function LoginPage({
                 Sign in
               </button>
             </form>
+            <Link className="btn" href="/login/forgot">
+              Reset password
+            </Link>
           </section>
         </div>
       </main>

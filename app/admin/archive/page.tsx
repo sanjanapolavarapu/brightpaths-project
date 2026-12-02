@@ -1,5 +1,5 @@
 import { PeopleFilters, PeopleTable } from "@/components/people";
-import { PageHeader } from "@/components/ui";
+import { Flash, PageHeader } from "@/components/ui";
 import { listPeople, listTags } from "@/lib/data";
 import { queryValue } from "@/lib/format";
 
@@ -22,6 +22,7 @@ export default async function ArchivePage({
   return (
     <div className="stack" id="content">
       <PageHeader title="Archive" />
+      <Flash error={queryValue(params.error)} saved={queryValue(params.saved)} />
       <PeopleFilters
         action="/admin/archive"
         tags={await listTags()}
@@ -33,7 +34,7 @@ export default async function ArchivePage({
           background: queryValue(params.background),
         }}
       />
-      <PeopleTable people={people} />
+      <PeopleTable people={people} listPath="/admin/archive" />
     </div>
   );
 }

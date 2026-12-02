@@ -4,6 +4,7 @@ import { cancelSignupAction, signupAction } from "@/lib/actions/events";
 import { requireUser } from "@/lib/auth";
 import { getEvent, getSignup, qualificationIssues, tagIdsForUser } from "@/lib/data";
 import { formatWhen, queryValue, signupLabel } from "@/lib/format";
+import { portalHoldMessage, portalUnlocked } from "@/lib/rules";
 
 export const metadata = { title: "Event" };
 
@@ -15,6 +16,14 @@ export default async function PortalEventPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const user = await requireUser();
+  if (!portalUnlocked(user)) {
+    return (
+      <div className="stack" id="content">
+        <PageHeader title="Shift" />
+        <p className="banner info">{portalHoldMessage(user.account_status)}</p>
+      </div>
+    );
+  }
   const { id } = await params;
   const event = await getEvent(Number(id));
   if (!event) notFound();

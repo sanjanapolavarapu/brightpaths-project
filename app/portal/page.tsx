@@ -4,6 +4,7 @@ import { signupAction } from "@/lib/actions/events";
 import { requireUser } from "@/lib/auth";
 import { getApplicationForUser, hoursByPerson, participationFor, shortEventsFor, suggestedEventsFor, tagIdsForUser } from "@/lib/data";
 import { applicationLabel, dateRange, formatHours, formatWhen, queryValue } from "@/lib/format";
+import { portalHoldMessage, portalUnlocked } from "@/lib/rules";
 
 export const metadata = { title: "Your home" };
 
@@ -23,12 +24,11 @@ export default async function PortalHome({
   const upcoming = (await participationFor(user.id)).filter(
     (item) => item.status === "signed_up" && new Date(item.starts_at).getTime() >= Date.now(),
   );
-  const tagIds = await tagIdsForUser(user.id);
+  const unlocked = portalUnlocked(user);
+  const tagIds = unlocked ? await tagIdsForUser(user.id) : [];
   const signedUp = new Set(upcoming.map((item) => item.event_id));
-  const short = (user.account_status === "active" ? await shortEventsFor(user, tagIds) : []).filter(
-    (event) => !signedUp.has(event.id),
-  );
-  const suggested = await suggestedEventsFor(user, tagIds);
+  const short = (unlocked ? await shortEventsFor(user, tagIds) : []).filter((event) => !signedUp.has(event.id));
+  const suggested = unlocked ? await suggestedEventsFor(user, tagIds) : [];
   const first = user.name.split(" ")[0];
 
   return (
@@ -49,7 +49,7 @@ export default async function PortalHome({
           <p>
             Current step: <Pill value={application.status}>{applicationLabel(application.status)}</Pill>
           </p>
-          <p className="muted">Sign-up opens after approval.</p>
+          <p className="muted">{portalHoldMessage(user.account_status)}</p>
         </section>
       ) : null}
       {user.account_status === "alumni" || user.account_status === "inactive" ? (
@@ -67,13 +67,16 @@ export default async function PortalHome({
       </section>
       <section className="card stack">
         <h2>On your calendar</h2>
-        {upcoming.map((item) => (
-          <Link key={item.id} href={`/portal/events/${item.event_id}`}>
-            <strong>{item.title}</strong>
-            <div className="muted">{formatWhen(item.starts_at)}</div>
-          </Link>
-        ))}
-        {!upcoming.length ? <p className="muted">No upcoming shifts.</p> : null}
+        {unlocked
+          ? upcoming.map((item) => (
+              <Link key={item.id} href={`/portal/events/${item.event_id}`}>
+                <strong>{item.title}</strong>
+                <div className="muted">{formatWhen(item.starts_at)}</div>
+              </Link>
+            ))
+          : null}
+        {unlocked && !upcoming.length ? <p className="muted">No upcoming shifts.</p> : null}
+        {!unlocked ? <p className="muted">{portalHoldMessage(user.account_status)}</p> : null}
         <Link href="/portal/hours">Look up your hours</Link>
       </section>
       {suggested.length ? (

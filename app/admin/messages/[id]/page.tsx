@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { MailboxSend } from "@/components/mailbox-send";
 import { Flash, PageHeader, Pill } from "@/components/ui";
 import { getMessage, messageRecipients } from "@/lib/data";
-import { emailDeliveryLabel, formatWhen, queryValue, roleLabel } from "@/lib/format";
+import { channelLabel, emailDeliveryLabel, formatWhen, queryValue, roleLabel, sendsEmail } from "@/lib/format";
 import { announcementSender, mailConfigured } from "@/lib/mail";
 
 export const metadata = { title: "Announcement" };
@@ -24,10 +24,10 @@ export default async function MessageDetail({
   return (
     <div className="stack" id="content">
       <PageHeader title={message.subject || "Announcement"} lede={`${formatWhen(message.sent_at)} · ${message.sender_name}`}>
-        <Pill kind="channel" value={message.channel}>{message.channel === "email" ? "Email" : "Portal"}</Pill>
+        <Pill kind="channel" value={message.channel}>{channelLabel(message.channel)}</Pill>
       </PageHeader>
       <Flash saved={queryValue(query.saved)} />
-      {message.channel === "email" && emailed === 0 && !mailConfigured() ? (
+      {sendsEmail(message.channel) && emailed === 0 && !mailConfigured() ? (
         <MailboxSend
           fromEmail={announcementSender()}
           subject={message.subject || "Announcement"}
@@ -38,12 +38,10 @@ export default async function MessageDetail({
       <section className="card stack">
         <p className="copy">{message.body}</p>
         <p className="muted">{message.filter_summary}</p>
-        {message.channel === "email" && (emailed > 0 || mailConfigured()) ? (
+        {sendsEmail(message.channel) && (emailed > 0 || mailConfigured()) ? (
           <p className="muted">
             {emailed} emailed. {unsent} not sent.
           </p>
-        ) : message.channel === "sms" ? (
-          <p className="muted">This note is in the portal only.</p>
         ) : null}
       </section>
       <section className="card">
@@ -55,8 +53,7 @@ export default async function MessageDetail({
                 <th>Name</th>
                 <th>Role</th>
                 <th>Email</th>
-                {message.channel === "email" ? <th>Delivery</th> : null}
-                <th>Phone</th>
+                {sendsEmail(message.channel) ? <th>Delivery</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -65,7 +62,7 @@ export default async function MessageDetail({
                   <td>{person.name}</td>
                   <td>{roleLabel(person.role)}</td>
                   <td>{person.email}</td>
-                  {message.channel === "email" ? (
+                  {sendsEmail(message.channel) ? (
                     <td>
                       <Pill
                         value={
@@ -83,7 +80,6 @@ export default async function MessageDetail({
                       {person.email_error ? <div className="muted">{person.email_error}</div> : null}
                     </td>
                   ) : null}
-                  <td>{person.phone}</td>
                 </tr>
               ))}
             </tbody>

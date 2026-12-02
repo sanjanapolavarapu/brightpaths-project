@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { getDb } from "./db";
-import { matchesAvailability, nowIso } from "./format";
+import { easternDateKey, matchesAvailability, nowIso } from "./format";
 import { qualificationIssues } from "./rules";
 
 export { interestIds, qualificationIssues } from "./rules";
@@ -407,7 +407,32 @@ export async function messagesFor(userId: number) {
   );
 }
 
+// Drop staff alerts that still point at an application or person that was already deleted.
+async function sweepOrphanedAlerts() {
+  const notes = await all<{ id: number; href: string }>(
+    `SELECT id, href FROM notifications
+     WHERE href = '/admin/applications?error=application'
+        OR href LIKE '/admin/applications/%'
+        OR href LIKE '/admin/people/%'`,
+  );
+  const db = await getDb();
+  for (const note of notes) {
+    const applicationId = /^\/admin\/applications\/(\d+)$/.exec(note.href);
+    if (applicationId) {
+      const application = await one<{ id: number }>("SELECT id FROM applications WHERE id = $1", [Number(applicationId[1])]);
+      if (application) continue;
+    } else if (note.href !== "/admin/applications?error=application") {
+      const personId = /^\/admin\/people\/(\d+)(?:\/summary)?$/.exec(note.href);
+      if (!personId) continue;
+      const person = await one<{ id: number }>("SELECT id FROM users WHERE id = $1", [Number(personId[1])]);
+      if (person) continue;
+    }
+    await db.prepare("DELETE FROM notifications WHERE id = $1").run(note.id);
+  }
+}
+
 export async function listNotifications(userId: number) {
+  await sweepOrphanedAlerts();
   return await all<NotificationRow>(
     "SELECT * FROM notifications WHERE user_id = $1 ORDER BY created_at DESC",
     [userId],
@@ -415,6 +440,7 @@ export async function listNotifications(userId: number) {
 }
 
 export async function unreadCount(userId: number, kind?: string) {
+  await sweepOrphanedAlerts();
   const row = kind
     ? await one<{ n: number }>(
         "SELECT COUNT(*) AS n FROM notifications WHERE user_id = $1 AND kind = $2 AND read_at IS NULL",
@@ -509,7 +535,7 @@ export function refreshUnderstaffedAlerts() {
 }
 
 export async function dashboardStats() {
-  const monthStart = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}-01`;
+  const monthStart = `${easternDateKey(new Date().toISOString()).slice(0, 7)}-01`;
   const row = await one<{ volunteers: number; interns: number; applications: number; hours: number }>(
     `SELECT
        (SELECT COUNT(*) FROM users WHERE role = 'volunteer' AND account_status = 'active') AS volunteers,

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Flash, PageHeader, Pill } from "@/components/ui";
 import { logHoursAction } from "@/lib/actions/events";
 import { addNoteAction, savePersonAction } from "@/lib/actions/people";
+import { DeletePerson } from "@/components/people";
 import { getApplicationForUser, getPerson, listEvents, listHours, listNotes, listTags, participationFor, tagIdsForUser } from "@/lib/data";
 import { formatDay, formatHours, formatWhen, queryValue, signupLabel } from "@/lib/format";
 
@@ -204,6 +205,10 @@ export default async function PersonPage({
           </table>
         </div>
         {!history.length ? <p className="muted">No events yet.</p> : null}
+      </section>
+      <section className="card stack" id="delete">
+        <h2>Delete this person</h2>
+        <DeletePerson id={person.id} name={person.name} returnTo={`/admin/people/${person.id}`} open />
       </section>
     </div>
   );

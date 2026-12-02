@@ -24,6 +24,8 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+Forgot password sends through Supabase. The local site needs `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`. Supabase's built-in mail only delivers to the people on the Supabase project until a custom mail service is added.
+
 Staff announcements always show in the portal. To also email volunteers and interns, add:
 
 ```
@@ -32,7 +34,7 @@ EMAIL_FROM="Brightpaths <csears@pcaathens.org>"
 EMAIL_REPLY_TO=csears@pcaathens.org
 ```
 
-`EMAIL_FROM` has to be an address Resend is allowed to send from. Addresses ending in `.test` are practice data and are not emailed. A portal-only note is not sent to phones.
+`EMAIL_FROM` has to be an address Resend is allowed to send from. Addresses ending in `.test` are practice data and are not emailed.
 
 Records are in Supabase. They are not in a file in this folder.
 

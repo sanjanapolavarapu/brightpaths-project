@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PageHeader, Pill } from "@/components/ui";
 import { listMessages } from "@/lib/data";
-import { formatWhen } from "@/lib/format";
+import { channelLabel, formatWhen } from "@/lib/format";
 
 export const metadata = { title: "Announcements" };
 
@@ -11,7 +11,7 @@ export default async function MessagesPage() {
     <div className="stack" id="content">
       <PageHeader
         title="Announcements"
-        lede="Notes for volunteers and interns. Email sends a copy to their inbox and keeps the same note in the portal."
+        lede="Notes for volunteers and interns. They see each note in the portal. Email opens in your mail. The portal copy is removed after 3 months."
       >
         <Link className="btn" href="/admin/messages/new">
           New announcement
@@ -35,7 +35,7 @@ export default async function MessagesPage() {
                   <td>{formatWhen(message.sent_at)}</td>
                   <td>
                     <Pill kind="channel" value={message.channel}>
-                      {message.channel === "email" ? "Email" : "Portal"}
+                      {channelLabel(message.channel)}
                     </Pill>
                   </td>
                   <td>

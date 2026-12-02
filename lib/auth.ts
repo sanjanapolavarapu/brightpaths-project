@@ -10,7 +10,7 @@ import type { User } from "./types";
 const COOKIE = "bp_session";
 const TWO_WEEKS_MS = 14 * 24 * 60 * 60 * 1000;
 
-const USER_COLUMNS = `id, email, name, phone, role, account_status, background_check, availability, created_at`;
+const USER_COLUMNS = `id, email, name, phone, role, account_status, background_check, availability, must_change_password, needs_application, created_at`;
 
 function plain<T>(row: Record<string, unknown> | undefined) {
   return row ? ({ ...row } as T) : undefined;
@@ -31,8 +31,8 @@ function sign(payload: string) {
   return createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
 }
 
-function encodeSession(email: string) {
-  const payload = Buffer.from(JSON.stringify({ email, exp: Date.now() + TWO_WEEKS_MS })).toString(
+function encodeSession(email: string, version: number) {
+  const payload = Buffer.from(JSON.stringify({ email, exp: Date.now() + TWO_WEEKS_MS, v: version })).toString(
     "base64url",
   );
   return `${payload}.${sign(payload)}`;
@@ -51,10 +51,12 @@ function readSession(token: string) {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString()) as {
       email?: unknown;
       exp?: unknown;
+      v?: unknown;
     };
     if (typeof data.email !== "string" || typeof data.exp !== "number") return null;
     if (data.exp < Date.now()) return null;
-    return { email: data.email };
+    const version = typeof data.v === "number" && Number.isInteger(data.v) && data.v >= 0 ? data.v : 0;
+    return { email: data.email, version };
   } catch {
     return null;
   }
@@ -67,10 +69,19 @@ export const getCurrentUser = cache(async function getCurrentUser() {
   const session = readSession(token);
   if (!session) return null;
   const db = await getDb();
-  return (
-    plain<User>((await db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE email = $1`).get(session.email)) as Record<string, unknown> | undefined) ??
-    null
+  const row = plain<User & { session_version?: number }>(
+    (await db.prepare(`SELECT ${USER_COLUMNS}, session_version FROM users WHERE email = $1`).get(session.email)) as
+      | Record<string, unknown>
+      | undefined,
   );
+  if (!row) return null;
+  if ((Number(row.session_version) || 0) !== session.version) return null;
+  const { session_version: _version, ...user } = row;
+  return {
+    ...user,
+    must_change_password: Number(user.must_change_password) === 1 ? 1 : 0,
+    needs_application: Number(user.needs_application) === 1 ? 1 : 0,
+  };
 });
 
 export async function requireUser() {
@@ -89,8 +100,8 @@ export function homeFor(user: User) {
   return user.role === "admin" ? "/admin" : "/portal";
 }
 
-export function createSession(email: string) {
-  return encodeSession(email.trim().toLowerCase());
+export function createSession(email: string, version = 0) {
+  return encodeSession(email.trim().toLowerCase(), version);
 }
 
 export async function setSessionCookie(token: string) {
@@ -117,13 +128,29 @@ export async function clearSessionCookie() {
 
 export async function verifyLogin(email: string, password: string) {
   const db = await getDb();
-  const row = plain<User & { password_hash: string | null }>(
+  const row = plain<User & { password_hash: string | null; session_version?: number }>(
     (await db
-      .prepare(`SELECT ${USER_COLUMNS}, password_hash FROM users WHERE email = $1`)
+      .prepare(`SELECT ${USER_COLUMNS}, password_hash, session_version FROM users WHERE email = $1`)
       .get(email.trim().toLowerCase())) as Record<string, unknown> | undefined,
   );
   if (!row?.password_hash) return null;
   if (!bcrypt.compareSync(password, row.password_hash)) return null;
-  const { password_hash: _hash, ...user } = row;
-  return user;
+  const { password_hash: _hash, session_version: version, ...user } = row;
+  return { ...user, sessionVersion: Number(version) || 0 };
+}
+
+export async function replacePassword(userId: number, password: string) {
+  const db = await getDb();
+  const row = plain<{ session_version: number; email: string }>(
+    (await db
+      .prepare(
+        `UPDATE users
+         SET password_hash = $1, session_version = session_version + 1, must_change_password = 0
+         WHERE id = $2
+         RETURNING session_version, email`,
+      )
+      .get(bcrypt.hashSync(password, 10), userId)) as Record<string, unknown> | undefined,
+  );
+  if (!row?.email) return null;
+  return { email: row.email, sessionVersion: Number(row.session_version) || 0 };
 }

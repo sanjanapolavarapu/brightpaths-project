@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
 import { Flash, PageHeader, Pill, TagPill } from "@/components/ui";
 import { updateApplicationAction } from "@/lib/actions/applications";
 import { getApplication, interestIds, listTags } from "@/lib/data";
@@ -18,7 +18,7 @@ export default async function ApplicationDetail({
 }) {
   const { id } = await params;
   const application = await getApplication(Number(id));
-  if (!application) notFound();
+  if (!application) redirect("/admin/applications?error=application");
   const query = await searchParams;
   const tags = await listTags();
   const ids = interestIds(application.interests);
