@@ -890,9 +890,10 @@ async function alignVolunteerCatalog(db: Db) {
 }
 
 function dataDirectory() {
-  const dir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(process.cwd(), "data");
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
+  if (process.env.DATA_DIR) return path.resolve(process.env.DATA_DIR);
+  // Vercel can only write under /tmp. The project folder is read-only there.
+  if (process.env.VERCEL) return path.join("/tmp", "brightpaths-data");
+  return path.join(process.cwd(), "data");
 }
 
 async function seedLive(db: Db) {
@@ -1048,13 +1049,17 @@ export function backupDirectory() {
 }
 
 export function listBackups() {
-  const dir = backupDirectory();
-  if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir)
-    .filter((name) => BACKUP_NAME.test(name))
-    .sort()
-    .reverse();
+  try {
+    const dir = backupDirectory();
+    if (!fs.existsSync(dir)) return [];
+    return fs
+      .readdirSync(dir)
+      .filter((name) => BACKUP_NAME.test(name))
+      .sort()
+      .reverse();
+  } catch {
+    return [];
+  }
 }
 
 export async function createBackup() {
